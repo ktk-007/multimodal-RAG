@@ -1,0 +1,23 @@
+# data & models
+data/
+backend/data/
+*.lance
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+# node
+node_modules/
+frontend/dist/
+# env
+.env
+.env.*
+!.env.example
+# os/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
