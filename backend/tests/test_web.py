@@ -34,3 +34,18 @@ def test_check_url_blocks_private(tmp_data, url):
 
     with pytest.raises(UnsafeURL):
         check_url(url)
+
+
+def test_navigation_tables_are_skipped(tmp_data):
+    from app.ingest.web import parse_html
+
+    html = """<html><body><article><p>""" + "Solar energy text. " * 30 + """</p>
+    <table class="navbox"><tr><th>Topics</th><td><a href="https://e.org/a">A</a></td></tr>
+    <tr><th>More</th><td><a href="https://e.org/b">B</a></td></tr></table>
+    <table><tr><td><a href="https://e.org/x">X</a></td><td><a href="https://e.org/y">Y</a></td></tr>
+    <tr><td><a href="https://e.org/z">Z</a></td><td><a href="https://e.org/w">W</a></td></tr></table>
+    <table><caption>Top producers</caption><tr><th>Country</th><th>TWh</th></tr>
+    <tr><td><a href="https://e.org/cn">China</a></td><td>584</td></tr><tr><td>USA</td><td>238</td></tr></table>
+    </article></body></html>"""
+    tables = [i for i in parse_html(html, "https://e.org/p", "webdoc2").items if i.kind == "table"]
+    assert len(tables) == 1 and "Top producers" in tables[0].text

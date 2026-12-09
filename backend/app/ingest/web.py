@@ -23,6 +23,9 @@ from .common import Parsed, chunk_text, clean, new_id, table_to_html, table_to_m
 log = logging.getLogger(__name__)
 UA = "Mozilla/5.0 (compatible; MultimodalRAG/1.0; +https://github.com/ktk-007/multimodal-RAG)"
 NOISE = ["script", "style", "noscript", "nav", "footer", "header", "aside", "form", "iframe"]
+# Navigation / sidebar / message boxes that are <table>s but not data tables (Wikipedia, CMS themes)
+LAYOUT_TABLE_CLASSES = {"navbox", "navbox-inner", "navbox-subgroup", "vertical-navbox", "sidebar", "metadata",
+                        "ambox", "mbox-small", "tmbox", "ombox", "sistersitebox", "nowraplinks", "toc"}
 
 
 class UnsafeURL(ValueError):
@@ -78,6 +81,17 @@ def _context(el: Tag, limit: int = 400) -> str:
     return ""
 
 
+def _mostly_links(tbl: Tag) -> bool:
+    cells = [c for c in tbl.find_all(["td", "th"]) if c.get_text(strip=True)]
+    if not cells:
+        return True
+    link_only = sum(
+        1 for c in cells
+        if c.find("a") and c.get_text(strip=True) == "".join(a.get_text(strip=True) for a in c.find_all("a"))
+    )
+    return link_only / len(cells) > 0.7
+
+
 def _img_src(img: Tag, base: str) -> str:
     src = img.get("src") or img.get("data-src") or img.get("data-original") or ""
     srcset = img.get("srcset") or img.get("data-srcset")
@@ -111,6 +125,9 @@ def parse_html(html: str, url: str, doc_id: str) -> Parsed:
 
     # ---- tables ----
     for tbl in main.find_all("table"):
+        classes = set(tbl.get("class") or []) | set(tbl.get("role", "").split())
+        if classes & LAYOUT_TABLE_CLASSES or "presentation" in classes or tbl.find_parent("table"):
+            continue
         rows = []
         for tr in tbl.find_all("tr"):
             cells = [clean(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
@@ -118,6 +135,8 @@ def parse_html(html: str, url: str, doc_id: str) -> Parsed:
                 rows.append(cells)
         if len(rows) < 2 or max(len(r) for r in rows) < 2:
             continue  # layout table
+        if _mostly_links(tbl):
+            continue  # link grid (navigation), not data
         cap_el = tbl.find("caption")
         caption = clean(cap_el.get_text(" ", strip=True)) if cap_el else ""
         if not caption:

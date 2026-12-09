@@ -15,7 +15,7 @@ You can run the app in one of two ways. Pick one:
 
 1. **Python 3.12:** go to https://www.python.org/downloads/, download the installer and run it.
    On the first screen, **tick "Add python.exe to PATH"**, then click *Install Now*.
-2. **Node.js LTS:** go to https://nodejs.org, download the LTS installer and click through with the defaults.
+2. **Node.js LTS (22.12 or newer):** go to https://nodejs.org, download the LTS installer and click through with the defaults. If you already have Node.js, check `node --version` and update older versions with `winget upgrade OpenJS.NodeJS.LTS`.
 3. **Ollama** runs the AI model locally for free. Go to https://ollama.com/download, choose Windows and install it.
    Afterwards a small llama icon appears in your system tray. That means it is running.
 
@@ -84,6 +84,7 @@ With an NVIDIA GPU, start with `docker compose -f docker-compose.yml -f docker-c
 
 - Click the **paperclip** next to the message box, or the **book icon** (top left) and then *Drop files or click to upload*.
 - Supported files: **PDF**, images (PNG, JPG, WebP…), text and Markdown, HTML, EPUB.
+- **Tip:** answers search across every document in the knowledge base. To keep unrelated sources apart (for example one company's docs vs. another's), use separate collections, as described in [EMBED_WIDGET.md](EMBED_WIDGET.md).
 - To add a **web page**, open the book icon, paste a URL into *add a web page* and click **Add**.
 - A progress bar shows each file being processed. A typical 50-page PDF takes well under a minute (about 12 seconds in testing on a 4-core machine). Turning on figure captioning (`CAPTION_IMAGES=true`) makes it much slower on CPU.
 
@@ -151,5 +152,6 @@ For a real site, the server must be reachable from the internet. See [DEPLOYMENT
 | `python` not found | Reinstall Python and tick "Add to PATH", then open a new PowerShell window. |
 | A PDF gives "No extractable content" | It is a scanned image PDF with no text layer. Run OCR first, for example in a PDF editor, then upload again. |
 | Answers are slow | Normal on CPU. Use `gemma4:e2b`, close other heavy apps, use a GPU, or switch to the free API mode. |
+| UI build fails with a Vite / Node version error | Update Node.js to 22.12+ (`winget upgrade OpenJS.NodeJS.LTS`) and run `start.ps1` again. |
 | Port 8000 already in use | Edit the last line of `start.ps1` and change `--port 8000` to another port, such as 8010. |
 | Start over with an empty knowledge base | Stop the app and delete the `data` folder. |

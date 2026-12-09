@@ -7,11 +7,21 @@ function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
 # 1) Python
 Step "Checking Python (3.10 - 3.13)"
-$py = Get-Command py -ErrorAction SilentlyContinue
-if ($py) { $python = "py"; $pyArgs = @("-3") } else { $python = "python"; $pyArgs = @() }
-try { & $python @pyArgs --version } catch {
-  Write-Host "Python not found. Install it from https://www.python.org/downloads/ (tick 'Add to PATH')." -ForegroundColor Red; exit 1
+$python = $null; $pyArgs = @()
+if (Get-Command py -ErrorAction SilentlyContinue) {
+  foreach ($v in @("3.12", "3.13", "3.11", "3.10")) {
+    & py "-$v" --version *> $null
+    if ($LASTEXITCODE -eq 0) { $python = "py"; $pyArgs = @("-$v"); break }
+  }
 }
+if (-not $python -and (Get-Command python -ErrorAction SilentlyContinue)) {
+  $ver = (& python -c "import sys; print('%d.%d' % sys.version_info[:2])")
+  if ($ver -in @("3.10", "3.11", "3.12", "3.13")) { $python = "python" }
+}
+if (-not $python) {
+  Write-Host "Python 3.10-3.13 not found. Install Python 3.12 from https://www.python.org/downloads/ (tick 'Add to PATH')." -ForegroundColor Red; exit 1
+}
+& $python @pyArgs --version
 
 # 2) Virtual environment + dependencies
 if (-not (Test-Path ".venv")) {
@@ -26,6 +36,10 @@ Step "Installing / updating Python packages (first time takes a few minutes)"
 # 3) Web UI
 if (-not (Test-Path "frontend\dist\index.html")) {
   if (Get-Command npm -ErrorAction SilentlyContinue) {
+    $nodeVer = [version]((node --version).TrimStart("v"))
+    if ($nodeVer -lt [version]"22.12.0") {
+      Write-Host "Node.js $nodeVer is too old for the UI build (needs 22.12+). Update it: winget upgrade OpenJS.NodeJS.LTS" -ForegroundColor Yellow
+    }
     Step "Building the web UI"
     Push-Location frontend; npm ci --no-audit --no-fund; npm run build; Pop-Location
   } else {
