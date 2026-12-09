@@ -1,0 +1,19 @@
+[project]
+name = "multimodal-rag"
+version = "1.0.0"
+description = "Lightweight, free, self-hostable multimodal RAG: retrieves text, tables, charts, images and links with citations."
+authors = [{ name = "KTK", email = "177124668+ktk-007@users.noreply.github.com" }]
+license = { text = "MIT" }
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008", "UP007", "B905"]
