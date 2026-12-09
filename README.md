@@ -21,7 +21,7 @@ Built by **KTK**.
 
 ## Quick start
 
-**Windows (no Docker):** install [Python](https://www.python.org/downloads/), [Node.js LTS](https://nodejs.org) and [Ollama](https://ollama.com/download), then double-click `start.ps1` (or run `powershell -ExecutionPolicy Bypass -File .\start.ps1`). It opens http://localhost:8000.
+**Windows (no Docker):** install [Python 3.10–3.13](https://www.python.org/downloads/), [Node.js 22.12+](https://nodejs.org) and [Ollama](https://ollama.com/download), then right-click `start.ps1` and choose Run with PowerShell (or run `powershell -ExecutionPolicy Bypass -File .\start.ps1`). It opens http://localhost:8000.
 
 **Any OS with Docker:**
 
