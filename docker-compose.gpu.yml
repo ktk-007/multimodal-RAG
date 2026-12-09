@@ -1,0 +1,11 @@
+# NVIDIA GPU acceleration for the local LLM (requires the NVIDIA Container Toolkit,
+# or Docker Desktop + WSL2 on Windows).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
