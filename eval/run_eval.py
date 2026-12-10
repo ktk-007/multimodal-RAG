@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("DATA_DIR", str(ROOT / ".work" / "data"))
 os.environ.setdefault("CAPTION_IMAGES", "false")
+os.environ.setdefault("EMBED_THREADS", "2")  # keep the machine responsive while the eval runs
 sys.path.insert(0, str(ROOT.parent / "backend"))
 
 from app.config import get_settings  # noqa: E402

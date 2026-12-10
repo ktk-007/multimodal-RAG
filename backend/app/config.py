@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     text_query_prefix: str = "search_query: "
     text_doc_prefix: str = "search_document: "
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"  # "" disables reranking
+    embed_max_tokens: int = 512  # caps memory on CPU; chunks are ~300 tokens
+    embed_threads: int = 0  # CPU threads for embedding/reranking (0 = all cores); lower it to keep a laptop responsive
 
     # Ingestion
     chunk_chars: int = 1200

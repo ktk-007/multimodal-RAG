@@ -1,7 +1,7 @@
 """LLM-as-judge for answer correctness, abstention and groundedness, using a FREE local model.
 
 The judge is a different (larger) model family than the generator to limit self-preference.
-Default: qwen3:8b via Ollama (`ollama pull qwen3:8b`). Any OpenAI-compatible server works too.
+Default: qwen3:4b via Ollama (`ollama pull qwen3:4b`, fits a 6 GB GPU).
 
   python eval/judge.py --name baseline        # reads results/baseline.jsonl, writes results/baseline.judged.jsonl
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parent
-JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "qwen3:8b")
+JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "qwen3:4b")
 OLLAMA = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 
 CORRECTNESS = """You are grading a document question-answering system against a gold answer.
@@ -52,7 +52,7 @@ Reply with JSON only: {{"label": "supported|partial|unsupported", "unsupported_c
 
 def ask(prompt: str) -> dict:
     body = {"model": JUDGE_MODEL, "messages": [{"role": "user", "content": prompt}], "stream": False,
-            "think": False, "format": "json", "options": {"temperature": 0, "num_ctx": 16384}}
+            "think": False, "format": "json", "options": {"temperature": 0, "num_ctx": 12288}}
     r = httpx.post(f"{OLLAMA}/api/chat", json=body, timeout=600)
     r.raise_for_status()
     txt = r.json()["message"]["content"]
@@ -82,7 +82,7 @@ def main() -> None:
             r["judge_correctness"] = c
             if c.get("label") != "abstained" and r.get("context_text"):
                 ctx = "\n\n".join(f"[{s['n']}] ({s['kind']}, p.{s['page']})\n{s['text']}" for s in r["context_text"])
-                r["judge_grounded"] = ask(GROUNDED.format(sources=ctx[:40000], answer=r.get("answer", "")))
+                r["judge_grounded"] = ask(GROUNDED.format(sources=ctx[:28000], answer=r.get("answer", "")))
             r["judge_model"] = JUDGE_MODEL
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             f.flush()

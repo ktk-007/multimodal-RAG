@@ -75,22 +75,31 @@ class FastEmbedder(Embedder):
         s = get_settings()
         cache = str(s.data_dir / "models")
         self._s = s
-        self._text = TextEmbedding(s.text_embed_model, cache_dir=cache)
-        self._image = ImageEmbedding(s.image_embed_model, cache_dir=cache) if s.image_embed_model else None
+        th = s.embed_threads or None
+        self._text = TextEmbedding(s.text_embed_model, cache_dir=cache, threads=th)
+        self._image = ImageEmbedding(s.image_embed_model, cache_dir=cache, threads=th) if s.image_embed_model else None
         self._reranker = None
         if s.reranker_model:
             from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-            self._reranker = TextCrossEncoder(s.reranker_model, cache_dir=cache)
+            self._reranker = TextCrossEncoder(s.reranker_model, cache_dir=cache, threads=th)
+        self._cap_tokens(s.embed_max_tokens)
         self.dim = len(next(iter(self._text.embed(["probe"]))))
         self._lock = threading.Lock()  # ONNX sessions are not re-entrant-friendly on all builds
+
+    def _cap_tokens(self, n: int) -> None:
+        """nomic-embed accepts 8192 tokens; one token-dense table chunk can then need several GB of
+        attention memory on CPU. Chunks are ~300 tokens, so capping at 512 loses nothing for text."""
+        tok = getattr(getattr(self._text, "model", None), "tokenizer", None)
+        if tok is not None and n > 0:
+            tok.enable_truncation(max_length=n)
 
     def embed_documents(self, texts):
         if not texts:
             return np.zeros((0, self.dim), np.float32)
         p = self._s.text_doc_prefix
         with self._lock:
-            return _normalize(np.array(list(self._text.embed([p + t for t in texts], batch_size=16))))
+            return _normalize(np.array(list(self._text.embed([p + t for t in texts], batch_size=8))))
 
     def embed_query(self, text):
         with self._lock:

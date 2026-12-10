@@ -45,7 +45,8 @@ def retrieval_metrics(rows: list[dict]) -> dict:
 
     def ndcg(r):
         dcg = sum(1 / math.log2(i + 2) for i, u in enumerate(r["ranked_units"][:10]) if u["rel"])
-        idcg = sum(1 / math.log2(i + 2) for i in range(min(10, r["n_gold"])))
+        n_rel = max(r["n_gold"], sum(u["rel"] for u in r["ranked_units"]))  # overlapping chunks can both be gold
+        idcg = sum(1 / math.log2(i + 2) for i in range(min(10, n_rel)))
         return dcg / idcg if idcg else 0.0
 
     out["ndcg@10"] = mean(ndcg(r) for r in rows)
