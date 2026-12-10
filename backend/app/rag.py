@@ -70,12 +70,16 @@ def _search_query(question: str, history: list[dict]) -> str:
     return question
 
 
+def is_gated(sources: list[dict]) -> bool:
+    """True when retrieval found nothing convincing (see MIN_ANSWER_RERANK)."""
+    return bool(sources) and max(src["score"] for src in sources) < get_settings().min_answer_rerank
+
+
 def answer_stream(question: str, collection: str, history: list[dict] | None = None,
                   doc_ids: list[str] | None = None) -> Iterator[dict]:
-    s = get_settings()
     history = (history or [])[-6:]
     sources = retrieve(_search_query(question, history), collection, doc_ids)
-    if sources and max(src["score"] for src in sources) < s.min_answer_rerank:
+    if is_gated(sources):
         # Retrieval found nothing convincing: declining is safer than letting the LLM improvise.
         yield {"type": "sources", "sources": sources}
         yield {"type": "token", "text": NOT_FOUND}
@@ -88,6 +92,14 @@ def answer_stream(question: str, collection: str, history: list[dict] | None = N
         yield {"type": "done", "cited": []}
         return
 
+    messages, images = build_messages(question, sources, history)
+    yield from generate(messages, images, sources)
+
+
+def build_messages(question: str, sources: list[dict], history: list[dict] | None = None,
+                   ) -> tuple[list[dict], list[Path]]:
+    """The exact prompt the LLM gets: system rules, recent history, numbered sources (+ image files)."""
+    s = get_settings()
     paths: dict[str, Path] = {}
     if s.send_images_to_llm:
         for src in sources:
@@ -100,14 +112,18 @@ def answer_stream(question: str, collection: str, history: list[dict] | None = N
     images = [paths[i] for i in sorted(attached)]
 
     messages = [{"role": "system", "content": STRICT_SYSTEM if s.strict_grounding else SYSTEM}]
-    for m in history:
+    for m in (history or [])[-6:]:
         if m.get("role") in ("user", "assistant") and m.get("content"):
             messages.append({"role": m["role"], "content": str(m["content"])[:2000]})
     messages.append({
         "role": "user",
         "content": f"Sources:\n\n{build_context(sources, attached)}\n\n---\n\nQuestion: {question}",
     })
+    return messages, images
 
+
+def generate(messages: list[dict], images: list[Path], sources: list[dict]) -> Iterator[dict]:
+    """Stream the LLM answer and report which (valid) sources it cited."""
     full = []
     try:
         for delta in llm.chat_stream(messages, images or None):
