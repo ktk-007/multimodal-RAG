@@ -1,0 +1,152 @@
+# Kubernetes deployment: app + Ollama. Apply with:
+#   kubectl create namespace rag
+#   kubectl -n rag create secret generic rag-secrets --from-literal=ADMIN_API_KEY=$(openssl rand -hex 24)
+#   kubectl -n rag apply -f deploy/k8s/multimodal-rag.yaml
+# Notes: the app keeps its index on one volume (LanceDB, embedded), so run 1 replica of the app
+# (scale vertically, or split collections across deployments). Ollama can use a GPU node pool.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-config
+data:
+  LLM_PROVIDER: "ollama"
+  OLLAMA_URL: "http://ollama:11434"
+  LLM_MODEL: "gemma4:e4b"
+  DATA_DIR: "/data"
+  CORS_ORIGINS: "https://your-company.example"
+  PUBLIC_RATE_LIMIT_PER_MIN: "30"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-app
+  labels: { app: rag-app }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: rag-app }
+  template:
+    metadata:
+      labels: { app: rag-app }
+    spec:
+      securityContext:
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: app
+          image: ghcr.io/ktk-007/multimodal-rag:latest
+          ports: [{ containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: rag-config }
+            - secretRef: { name: rag-secrets }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: "500m", memory: "1Gi" }
+            limits: { memory: "3Gi" }
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            initialDelaySeconds: 120
+            periodSeconds: 30
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: rag-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-app
+spec:
+  selector: { app: rag-app }
+  ports: [{ port: 80, targetPort: 8000 }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 30Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  labels: { app: ollama }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: ollama }
+  template:
+    metadata:
+      labels: { app: ollama }
+    spec:
+      initContainers:
+        - name: pull-model
+          image: ollama/ollama:latest
+          command: ["sh", "-c", "ollama serve & sleep 5 && ollama pull $LLM_MODEL"]
+          envFrom: [{ configMapRef: { name: rag-config } }]
+          volumeMounts: [{ name: models, mountPath: /root/.ollama }]
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          ports: [{ containerPort: 11434 }]
+          env: [{ name: OLLAMA_KEEP_ALIVE, value: "30m" }]
+          volumeMounts: [{ name: models, mountPath: /root/.ollama }]
+          resources:
+            requests: { cpu: "2", memory: "6Gi" }
+            # GPU nodes: uncomment
+            # limits: { nvidia.com/gpu: 1 }
+      volumes:
+        - name: models
+          persistentVolumeClaim: { claimName: ollama-models }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+spec:
+  selector: { app: ollama }
+  ports: [{ port: 11434, targetPort: 11434 }]
+---
+# Example ingress (nginx + cert-manager). Streaming answers need buffering off.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rag
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [rag.your-company.example]
+      secretName: rag-tls
+  rules:
+    - host: rag.your-company.example
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: rag-app, port: { number: 80 } }

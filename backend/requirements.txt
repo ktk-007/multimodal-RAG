@@ -1,0 +1,16 @@
+# Runtime dependencies (CPU only, no CUDA/PyTorch needed)
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+python-multipart==0.0.34
+pydantic==2.14.4
+pydantic-settings==2.16.4
+httpx==0.29.0
+pymupdf==2.2
+lancedb==0.42.1
+pyarrow==26.0.1
+numpy==2.5.5
+fastembed==0.9.1
+trafilatura==2.4.0
+beautifulsoup4==4.15.0
+lxml==6.2.1
+pillow==13.0.0
