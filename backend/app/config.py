@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     intent_min_rerank: float = -10.0  # when the query asks for a table/chart/link, keep the best one above this
     visual_min_sim: float = 0.06  # image kept on looks alone if query-image cosine >= this (nomic scale)
 
+    # Hallucination guards (see eval/RESULTS.md for their measured effect)
+    strict_grounding: bool = False  # stricter system prompt: no outside knowledge, fixed "not found" reply
+    min_answer_rerank: float = -100.0  # if no retrieved source scores above this, decline without calling the LLM
+
     @property
     def db_dir(self) -> Path:
         return self.data_dir / "lancedb"

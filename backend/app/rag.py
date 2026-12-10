@@ -21,6 +21,21 @@ Rules:
 - Answer in clear Markdown. Be concise: lead with the direct answer, then supporting detail.
 - Answer in the same language as the question."""
 
+STRICT_SYSTEM = """You answer questions using ONLY the numbered sources below. You have no other knowledge.
+Sources can be text passages, tables, images/charts (described in words; some are also attached as images) and links.
+
+Rules:
+- Every sentence of your answer must be directly supported by a source; cite it in square brackets, e.g. [2] or [1][4].
+  Never invent source numbers.
+- Do NOT use outside or general knowledge, and do not guess, estimate or fill gaps, even if you think you know the answer.
+- If the sources do not clearly contain the answer, reply exactly: "I couldn't find this in the provided documents."
+  and optionally one short sentence on what the sources do cover. Do not answer a different question instead.
+- Read values from tables and charts carefully and cite them; if the question uses a premise the sources contradict
+  or never mention, say so instead of answering.
+- Be concise: lead with the direct answer. Answer in the same language as the question."""
+
+NOT_FOUND = "I couldn't find this in the provided documents."
+
 CITE_RE = re.compile(r"\[(\d{1,3})\]")
 
 
@@ -60,6 +75,12 @@ def answer_stream(question: str, collection: str, history: list[dict] | None = N
     s = get_settings()
     history = (history or [])[-6:]
     sources = retrieve(_search_query(question, history), collection, doc_ids)
+    if sources and max(src["score"] for src in sources) < s.min_answer_rerank:
+        # Retrieval found nothing convincing: declining is safer than letting the LLM improvise.
+        yield {"type": "sources", "sources": sources}
+        yield {"type": "token", "text": NOT_FOUND}
+        yield {"type": "done", "cited": [], "gated": True}
+        return
     yield {"type": "sources", "sources": sources}
     if not sources:
         yield {"type": "token", "text": "I couldn't find anything relevant in this knowledge base yet. "
@@ -78,7 +99,7 @@ def answer_stream(question: str, collection: str, history: list[dict] | None = N
     # attachment order must match the "#n" numbering used in build_context
     images = [paths[i] for i in sorted(attached)]
 
-    messages = [{"role": "system", "content": SYSTEM}]
+    messages = [{"role": "system", "content": STRICT_SYSTEM if s.strict_grounding else SYSTEM}]
     for m in history:
         if m.get("role") in ("user", "assistant") and m.get("content"):
             messages.append({"role": m["role"], "content": str(m["content"])[:2000]})

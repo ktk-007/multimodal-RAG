@@ -44,7 +44,9 @@ def _rrf(lists: list[list[dict]], weights: list[float] | None = None) -> dict[st
     return hits
 
 
-def retrieve(query: str, collection: str, doc_ids: list[str] | None = None) -> list[dict]:
+def retrieve(query: str, collection: str, doc_ids: list[str] | None = None,
+             trace: dict | None = None) -> list[dict]:
+    """`trace`, if given, receives the full reranked candidate list (used by the eval suite)."""
     s = get_settings()
     store = get_store()
     emb = get_embedder()
@@ -77,8 +79,11 @@ def retrieve(query: str, collection: str, doc_ids: list[str] | None = None) -> l
     def key(h: Hit) -> float:
         return h.rerank if h.rerank is not None else h.score * 1000
 
+    ranked = sorted(cands, key=key, reverse=True)
+    if trace is not None:
+        trace["ranked"] = [(h.row, h.rerank, h.visual_sim) for h in ranked]
     by_kind: dict[str, list[Hit]] = {"text": [], "table": [], "image": [], "link": []}
-    for h in sorted(cands, key=key, reverse=True):
+    for h in ranked:
         by_kind.setdefault(h.row["kind"], []).append(h)
 
     def relevant(h: Hit) -> bool:

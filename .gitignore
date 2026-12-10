@@ -21,3 +21,7 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# evaluation: downloaded benchmark data and scratch index
+eval/data/
+eval/.work/
